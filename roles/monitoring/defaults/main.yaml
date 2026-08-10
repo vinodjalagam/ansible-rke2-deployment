@@ -1,0 +1,7 @@
+namespace: monitoring
+
+release_name: kube-prometheus-stack
+
+values_file: values.yaml
+
+kubeconfig_path: "/home/{{ ansible_user }}/.kube/config"

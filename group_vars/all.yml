@@ -1,0 +1,13 @@
+mysql_namespace: database
+
+mysql_release: mysql
+
+mysql_root_password: Root@123
+
+mysql_user: appuser
+
+mysql_password: App@123
+
+mysql_database: employee_db
+
+kubeconfig_path: "/home/{{ ansible_user }}/.kube/config"

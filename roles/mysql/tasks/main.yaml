@@ -1,0 +1,98 @@
+---
+- name: Create database namespace
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/namespace.yaml.j2"
+
+- name: Create MySQL secret
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/mysql-secret.yaml.j2"
+
+- name: Generate MySQL values file
+  template:
+    src: values.yaml.j2
+    dest: /tmp/mysql-values.yaml
+
+# - name: Add MySQL Helm repository
+#   ansible.builtin.command: helm repo add groundhog2k https://groundhog2k.github.io/helm-charts/
+#   changed_when: false
+
+- name: Add MySQ Helm repository
+  kubernetes.core.helm_repository:
+    name: groundhog2k
+    repo_url: https://groundhog2k.github.io/helm-charts/
+
+# - name: Update Helm repositories
+#   ansible.builtin.command: helm repo update
+#   changed_when: false
+
+# - name: Install MySQL
+#   ansible.builtin.command: >
+#     helm upgrade --install {{ mysql_release }} groundhog2k/mysql --namespace {{ mysql_namespace }} --create-namespace -f /tmp/mysql-values.yaml
+#   environment:
+#     KUBECONFIG: "{{ kubeconfig_path }}"
+
+- name: Install MySQL
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig_path }}"
+    name: "{{ mysql_release }}"
+    chart_ref: groundhog2k/mysql
+    release_namespace: "{{ mysql_namespace }}"
+    values_files: /tmp/mysql-values.yaml
+    state: present
+    wait: true
+    wait_timeout: 180s
+
+# - name: Wait for MySQL Pod
+#   ansible.builtin.command: >
+#     kubectl wait --for=condition=Ready pod -l app.kubernetes.io/name=mysql -n {{ mysql_namespace }} --timeout=600s
+#   environment:
+#     KUBECONFIG: "{{ kubeconfig_path }}"
+#   changed_when: false
+
+# - name: Verify MySQL Pods
+#   ansible.builtin.command: kubectl get pods -n {{ mysql_namespace }}
+#   environment:
+#     KUBECONFIG: "{{ kubeconfig_path }}"
+#   register: mysql_pods
+#   changed_when: false
+
+# - name: Display MySQL Pods
+#   ansible.builtin.debug:
+#     var: mysql_pods.stdout_lines
+
+- name: Wait for MySQL Pod to be Ready
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ kubeconfig_path }}"
+    api_version: v1
+    kind: Pod
+    namespace: "{{ mysql_namespace }}"
+    # label_selectors:
+    #   - app.kubernetes.io/name=mysql
+  register: mysql_pods
+  until:
+    - mysql_pods.resources | length > 0
+    - mysql_pods.resources[0].status.containerStatuses[0].ready
+  retries: 30
+  delay: 10
+
+- name: Display Pod Status
+  ansible.builtin.debug:
+    msg: "{{ mysql_pods.resources[0].status.phase }}"
+
+
+- name: Copy sample SQL into MySQL pod
+  ansible.builtin.command: >
+    kubectl cp {{ role_path }}/files/sample-data.sql {{ mysql_namespace }}/mysql-0:/tmp/sample-data.sql
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+
+- name: Import sample data
+  ansible.builtin.shell: >
+    kubectl exec -i -n {{ mysql_namespace }} mysql-0 --
+    mysql -u root -p{{ mysql_root_password }} {{ mysql_database }} -e "source /tmp/sample-data.sql"
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"

@@ -1,0 +1,100 @@
+grafana:
+  adminUser: admin
+  adminPassword: Admin@123
+
+  nodeSelector:
+    kubernetes.io/hostname: master-virtualbox
+
+  persistence:
+    selector:
+      matchLabels:
+        app: grafana
+    enabled: true
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 3000
+
+
+
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+
+    hosts:
+      - grafana.app.com
+
+    path: /
+    pathType: Prefix
+
+kube-state-metrics:
+  nodeSelector:
+    kubernetes.io/hostname: master-virtualbox
+
+prometheus:
+  prometheusSpec:
+    nodeSelector:
+      kubernetes.io/hostname: master-virtualbox
+
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          selector:
+            matchLabels:
+              app: prometheus
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 10Gi
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+
+    hosts:
+      - prometheus.app.com
+
+    path: /
+    pathType: Prefix
+
+alertmanager:
+  alertmanagerSpec:
+    nodeSelector:
+      kubernetes.io/hostname: master-virtualbox
+    storage:
+      volumeClaimTemplate:
+        spec:
+          selector:
+            matchLabels:
+              app: alertmanager
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 2Gi
+
+  config:
+    global:
+      resolve_timeout: 5m
+
+    route:
+      receiver: default
+      group_by:
+        - alertname
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 1m
+      routes:
+        - matchers:
+            - alertname="Watchdog"
+          receiver: default
+
+    receivers:
+      - name: default
+
+    templates:
+      - /etc/alertmanager/config/*.tmpl

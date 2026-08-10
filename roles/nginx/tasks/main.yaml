@@ -1,0 +1,72 @@
+---
+- name: Create nginx-app namespace
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    src: "{{ role_path }}/files/namespace.yaml"
+
+- name: Deploy NGINX application
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    src: "{{ role_path }}/files/deployment.yaml"
+    wait: true
+    wait_timeout: 180s
+  ignore_errors: true
+
+- name: Create ClusterIP Service
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    src: "{{ role_path }}/files/service.yaml"
+
+# - name: Wait for NGINX pods to become Ready
+#   ansible.builtin.command: kubectl wait --for=condition=Ready pod -l app=nginx -n nginx-app --timeout=180s
+#   environment:
+#     KUBECONFIG: "{{ kubeconfig_path }}"
+#   changed_when: false
+
+- name: Verify Pods
+  ansible.builtin.command: kubectl get pods -n nginx-app
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  register: pod_output
+  changed_when: false
+
+- name: Display Pods
+  ansible.builtin.debug:
+    var: pod_output.stdout_lines
+
+- name: Verify Service
+  ansible.builtin.command: kubectl get svc -n nginx-app
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  register: svc_output
+  changed_when: false
+
+- name: Display Service
+  ansible.builtin.debug:
+    var: svc_output.stdout_lines
+
+- name: Create Ingress
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    src: "{{ role_path }}/files/ingress.yaml"
+
+- name: Verify Ingress
+  ansible.builtin.command: kubectl get ingress -n nginx-app
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+  register: ingress_output
+  changed_when: false
+
+- name: Display Ingress
+  ansible.builtin.debug:
+    var: ingress_output.stdout_lines
+
+- name: Add app.local entry to /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ ansible_host }} nginx.app.local"
+    state: present

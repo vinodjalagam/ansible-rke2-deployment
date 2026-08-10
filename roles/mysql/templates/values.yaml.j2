@@ -1,0 +1,27 @@
+image:
+  registry: docker.io
+  repository: mysql
+  tag: "8.4"
+
+service:
+  type: ClusterIP
+  port: 3306
+
+settings:
+  existingSecret: "{{ mysql_release }}-secret"
+  rootPassword:
+    secretKey: MYSQL_ROOT_PASSWORD
+    
+userDatabase:
+  existingSecret: "{{ mysql_release }}-secret"
+  name:
+    secretKey: MYSQL_DATABASE
+  user:
+    secretKey: MYSQL_USER
+  password:
+    secretKey: MYSQL_PASSWORD
+
+useDeployment: false
+
+storage:
+  requestedSize:
