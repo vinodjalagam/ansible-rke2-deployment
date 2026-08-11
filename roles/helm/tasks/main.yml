@@ -1,15 +1,43 @@
 ---
+# - name: Download Helm archive
+#   ansible.builtin.get_url:
+#     url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
+#     dest: /tmp/helm.tar.gz
+#     mode: "0644"
+
+# - name: Extract Helm
+#   ansible.builtin.unarchive:
+#     src: /tmp/helm.tar.gz
+#     dest: /tmp
+#     remote_src: true
+
+- name: Check if Helm archive exists locally
+  ansible.builtin.stat:
+    path: "{{ role_path }}/files/helm-{{ helm_version }}-linux-amd64.tar.gz"
+  delegate_to: localhost
+  register: helm_archive
+
 - name: Download Helm archive
   ansible.builtin.get_url:
     url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
-    dest: /tmp/helm.tar.gz
+    dest: "{{ role_path }}/files/helm-{{ helm_version }}-linux-amd64.tar.gz"
     mode: "0644"
+  delegate_to: localhost
+  when: not helm_archive.stat.exists
+
+- name: Copy Helm archive to target
+  ansible.builtin.copy:
+    src: "helm-{{ helm_version }}-linux-amd64.tar.gz"
+    dest: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
+    mode: "0644"
+
 
 - name: Extract Helm
   ansible.builtin.unarchive:
-    src: /tmp/helm.tar.gz
+    src: "/tmp/helm-{{ helm_version }}-linux-amd64.tar.gz"
     dest: /tmp
     remote_src: true
+
 
 - name: Install Helm
   become: true
