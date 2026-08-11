@@ -1,0 +1,94 @@
+# ---
+# monitoring_namespace: "monitoring"
+
+# monitoring_release_name: "kube-prometheus-stack"
+
+# monitoring_helm_repo_name: "prometheus-community"
+# monitoring_helm_repo_url: "https://prometheus-community.github.io/helm-charts"
+
+# monitoring_node_name: "{{ ansible_hostname | lower }}"
+
+# # Grafana
+# grafana_pv_name: "grafana-pv"
+# grafana_storage_size: "5Gi"
+# grafana_storage_path: "/data/grafana"
+# grafana_app_label: "grafana"
+
+# grafana_hostname: "grafana.app.com"
+# grafana_service_port: 80
+# grafana_target_port: 3000
+
+# grafana_admin_user: "admin"
+# grafana_admin_password: "Admin@123"
+
+# # Prometheus
+# prometheus_pv_name: "prometheus-pv"
+# prometheus_storage_size: "10Gi"
+# prometheus_storage_path: "/data/prometheus"
+# prometheus_app_label: "prometheus"
+
+# prometheus_hostname: "prometheus.app.com"
+
+# # Alertmanager
+# alertmanager_pv_name: "alertmanager-pv"
+# alertmanager_storage_size: "2Gi"
+# alertmanager_storage_path: "/data/alertmanager"
+# alertmanager_app_label: "alertmanager"
+
+# # Storage
+# monitoring_storage_access_mode: "ReadWriteOnce"
+# monitoring_pv_reclaim_policy: "Retain"
+
+# # Timeouts
+# monitoring_wait_timeout: "10m"
+# monitoring_pod_ready_retries: 30
+# monitoring_pod_ready_delay: 10
+
+---
+monitoring_namespace: "monitoring"
+
+monitoring_release_name: "kube-prometheus-stack"
+
+monitoring_helm_repo_name: "prometheus-community"
+monitoring_helm_repo_url: "https://prometheus-community.github.io/helm-charts"
+
+# Host where the local hostPath storage exists
+monitoring_storage_node: "{{ ansible_hostname | lower }}"
+
+# Grafana
+grafana_pv_name: "grafana-pv"
+grafana_storage_size: "5Gi"
+grafana_storage_path: "/data/grafana"
+grafana_app_label: "grafana"
+
+grafana_hostname: "grafana.app.com"
+grafana_service_port: 80
+grafana_target_port: 3000
+
+grafana_admin_user: "admin"
+grafana_admin_password: "Admin@123"
+
+# Prometheus
+prometheus_pv_name: "prometheus-pv"
+prometheus_storage_size: "10Gi"
+prometheus_storage_path: "/data/prometheus"
+prometheus_app_label: "prometheus"
+
+prometheus_hostname: "prometheus.app.com"
+
+# Alertmanager
+alertmanager_pv_name: "alertmanager-pv"
+alertmanager_storage_size: "2Gi"
+alertmanager_storage_path: "/data/alertmanager"
+alertmanager_app_label: "alertmanager"
+
+# Storage
+monitoring_storage_access_mode: "ReadWriteOnce"
+monitoring_pv_reclaim_policy: "Retain"
+
+# Helm
+monitoring_wait_timeout: "10m"
+
+# Pod verification
+monitoring_pod_ready_retries: 30
+monitoring_pod_ready_delay: 10

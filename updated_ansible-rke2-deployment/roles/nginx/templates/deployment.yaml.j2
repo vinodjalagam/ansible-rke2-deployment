@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: "{{ nginx_app_name }}"
+  namespace: "{{ nginx_namespace }}"
+
+spec:
+  replicas: {{ nginx_replicas }}
+
+  selector:
+    matchLabels:
+      app: "{{ nginx_app_name }}"
+
+  template:
+    metadata:
+      labels:
+        app: "{{ nginx_app_name }}"
+
+    spec:
+      containers:
+        - name: "{{ nginx_app_name }}"
+          image: "{{ nginx_image }}:{{ nginx_image_tag }}"
+
+          ports:
+            - containerPort: {{ nginx_container_port }}

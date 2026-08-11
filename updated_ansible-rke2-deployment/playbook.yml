@@ -1,0 +1,58 @@
+# ---
+# - name: Install kubectl
+#   hosts: master
+#   become: true
+#   roles:
+#     - { role: kubectl, tags: kubectl }
+
+# - name: Install Helm
+#   hosts: master
+#   become: true
+#   roles:
+#     - { role: helm, tags: helm }
+
+# - name: Deploy NGINX
+#   hosts: master
+#   become: true
+#   roles:
+#     - { role: nginx, tags: nginx }
+
+
+# - name: Deploy MYSQL
+#   hosts: master
+#   become: true
+#   roles:
+#     - { role: mysql, tags: mysql }
+
+
+# - name: Deploy Observability Stack (Prometheus + Grafana)
+#   hosts: master
+#   become: true
+#   roles:
+#     - { role: monitoring, tags: monitoring }
+
+---
+- name: Deploy Kubernetes Components
+  hosts: master
+  become: true
+
+  roles:
+    - role: kubectl
+      tags:
+        - kubectl
+
+    - role: helm
+      tags:
+        - helm
+
+    - role: nginx
+      tags:
+        - nginx
+
+    - role: mysql
+      tags:
+        - mysql
+
+    - role: monitoring
+      tags:
+        - monitoring

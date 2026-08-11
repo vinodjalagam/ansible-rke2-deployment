@@ -1,0 +1,244 @@
+---
+# ---------------------------------------------------------
+# Create Monitoring Namespace
+# ---------------------------------------------------------
+
+- name: Create monitoring namespace
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/namespace.yaml.j2"
+
+
+# ---------------------------------------------------------
+# Create Grafana PersistentVolume
+# ---------------------------------------------------------
+
+- name: Create Grafana PV
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/grafana-pv.yaml.j2"
+
+
+# ---------------------------------------------------------
+# Create Prometheus PersistentVolume
+# ---------------------------------------------------------
+
+- name: Create Prometheus PV
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/prometheus-pv.yaml.j2"
+
+
+# ---------------------------------------------------------
+# Create Alertmanager PersistentVolume
+# ---------------------------------------------------------
+
+- name: Create Alertmanager PV
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/alertmanager-pv.yaml.j2"
+
+
+# ---------------------------------------------------------
+# Generate Helm Values
+# ---------------------------------------------------------
+
+- name: Generate monitoring Helm values
+  ansible.builtin.template:
+    src: values.yaml.j2
+    dest: "/tmp/monitoring-values.yaml"
+    mode: "0600"
+
+
+# ---------------------------------------------------------
+# Add Prometheus Community Helm Repository
+# ---------------------------------------------------------
+
+- name: Add Prometheus Community Helm repository
+  kubernetes.core.helm_repository:
+    name: "{{ monitoring_helm_repo_name }}"
+    repo_url: "{{ monitoring_helm_repo_url }}"
+
+
+# ---------------------------------------------------------
+# Install kube-prometheus-stack
+# ---------------------------------------------------------
+
+- name: Install kube-prometheus-stack
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig_path }}"
+    name: "{{ monitoring_release_name }}"
+    chart_ref: "{{ monitoring_helm_repo_name }}/kube-prometheus-stack"
+    release_namespace: "{{ monitoring_namespace }}"
+    create_namespace: false
+    values_files:
+      - "/tmp/monitoring-values.yaml"
+    state: present
+    wait: true
+    wait_timeout: "{{ monitoring_wait_timeout }}"
+
+
+# ---------------------------------------------------------
+# Get Monitoring Pods
+# ---------------------------------------------------------
+
+- name: Get monitoring pods
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ kubeconfig_path }}"
+    api_version: v1
+    kind: Pod
+    namespace: "{{ monitoring_namespace }}"
+  register: monitoring_pods
+
+
+# ---------------------------------------------------------
+# Wait for Monitoring Pods to be Ready
+# ---------------------------------------------------------
+
+- name: Wait for monitoring pods to be Ready
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ kubeconfig_path }}"
+    api_version: v1
+    kind: Pod
+    namespace: "{{ monitoring_namespace }}"
+  register: monitoring_pods
+  until:
+    - monitoring_pods.resources | length > 0
+    - >
+      monitoring_pods.resources
+      | selectattr('status.containerStatuses', 'defined')
+      | list
+      | length
+      == monitoring_pods.resources | length
+    - >
+      monitoring_pods.resources
+      | map(attribute='status.containerStatuses')
+      | flatten
+      | selectattr('ready', 'equalto', true)
+      | list
+      | length
+      ==
+      monitoring_pods.resources
+      | map(attribute='status.containerStatuses')
+      | flatten
+      | list
+      | length
+  retries: "{{ monitoring_pod_ready_retries }}"
+  delay: "{{ monitoring_pod_ready_delay }}"
+
+
+# ---------------------------------------------------------
+# Display Monitoring Pod Status
+# ---------------------------------------------------------
+
+- name: Display monitoring pod status
+  ansible.builtin.debug:
+    msg: |
+      MONITORING PODS
+      ---------------------------------------------
+      NAME                                               READY   STATUS
+      {% for pod in monitoring_pods.resources %}
+      {{ "%-50s %-7s %s" | format(
+        pod.metadata.name,
+        (
+          pod.status.containerStatuses
+          | default([])
+          | selectattr('ready', 'equalto', true)
+          | list
+          | length
+        )
+        ~ "/"
+        ~ (pod.status.containerStatuses | default([]) | length),
+        pod.status.phase | default('Unknown')
+      ) }}
+      {% endfor %}
+
+
+# ---------------------------------------------------------
+# Get Grafana Ingress
+# ---------------------------------------------------------
+
+- name: Get Grafana Ingress
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ kubeconfig_path }}"
+    api_version: networking.k8s.io/v1
+    kind: Ingress
+    namespace: "{{ monitoring_namespace }}"
+    name: "{{ monitoring_release_name }}-grafana"
+  register: grafana_ingress
+
+
+# ---------------------------------------------------------
+# Display Grafana Ingress
+# ---------------------------------------------------------
+
+- name: Display Grafana Ingress
+  ansible.builtin.debug:
+    msg: |
+      GRAFANA INGRESS
+      ---------------------------------------------
+      NAME              CLASS       HOST
+      {{ "%-17s %-11s %s" | format(
+        grafana_ingress.resources[0].metadata.name,
+        grafana_ingress.resources[0].spec.ingressClassName,
+        grafana_ingress.resources[0].spec.rules[0].host
+      ) }}
+
+
+# ---------------------------------------------------------
+# Get Prometheus Ingress
+# ---------------------------------------------------------
+
+- name: Get Prometheus Ingress
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ kubeconfig_path }}"
+    api_version: networking.k8s.io/v1
+    kind: Ingress
+    namespace: "{{ monitoring_namespace }}"
+    name: "{{ monitoring_release_name }}-prometheus"
+  register: prometheus_ingress
+
+
+# ---------------------------------------------------------
+# Display Prometheus Ingress
+# ---------------------------------------------------------
+
+- name: Display Prometheus Ingress
+  ansible.builtin.debug:
+    msg: |
+      PROMETHEUS INGRESS
+      ---------------------------------------------
+      NAME              CLASS       HOST
+      {{ "%-17s %-11s %s" | format(
+        prometheus_ingress.resources[0].metadata.name,
+        prometheus_ingress.resources[0].spec.ingressClassName,
+        prometheus_ingress.resources[0].spec.rules[0].host
+      ) }}
+
+
+# ---------------------------------------------------------
+# Add Grafana Hostname
+# ---------------------------------------------------------
+
+- name: Add Grafana hostname to hosts file
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ ansible_host }} {{ grafana_hostname }}"
+    state: present
+
+
+# ---------------------------------------------------------
+# Add Prometheus Hostname
+# ---------------------------------------------------------
+
+- name: Add Prometheus hostname to hosts file
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ ansible_host }} {{ prometheus_hostname }}"
+    state: present

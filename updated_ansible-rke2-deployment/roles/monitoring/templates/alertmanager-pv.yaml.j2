@@ -1,0 +1,29 @@
+---
+apiVersion: v1
+kind: PersistentVolume
+
+metadata:
+  name: "{{ alertmanager_pv_name }}"
+  labels:
+    app: "{{ alertmanager_app_label }}"
+
+spec:
+  capacity:
+    storage: "{{ alertmanager_storage_size }}"
+
+  accessModes:
+    - "{{ monitoring_storage_access_mode }}"
+
+  persistentVolumeReclaimPolicy: "{{ monitoring_pv_reclaim_policy }}"
+
+  hostPath:
+    path: "{{ alertmanager_storage_path }}"
+
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - "{{ monitoring_storage_node }}"

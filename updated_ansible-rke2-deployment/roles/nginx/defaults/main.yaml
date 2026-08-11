@@ -1,0 +1,24 @@
+---
+nginx_namespace: "nginx-app"
+
+nginx_app_name: "nginx"
+
+nginx_service_name: "nginx-service"
+
+nginx_ingress_name: "nginx-ingress"
+
+nginx_image: "nginx"
+
+nginx_image_tag: "latest"
+
+nginx_replicas: 2
+
+nginx_container_port: 80
+
+nginx_service_port: 80
+
+nginx_service_target_port: 80
+
+nginx_ingress_class: "nginx"
+
+nginx_hostname: "nginx.app.local"

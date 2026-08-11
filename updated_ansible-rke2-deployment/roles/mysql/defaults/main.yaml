@@ -1,0 +1,26 @@
+---
+mysql_namespace: "database"
+
+mysql_release: "mysql"
+
+mysql_image_repository: "mysql"
+mysql_image_tag: "8.4"
+
+mysql_service_type: "ClusterIP"
+mysql_service_port: 3306
+
+mysql_root_password: "Root@123"
+mysql_database: "employee_db"
+mysql_user: "appuser"
+mysql_password: "App@123"
+
+# mysql_storage_size: "8Gi"
+
+mysql_wait_timeout: "5m"
+mysql_pod_ready_retries: 30
+mysql_pod_ready_delay: 10
+
+mysql_sql_file: "sample-data.sql"
+mysql_sql_remote_path: "/tmp/sample-data.sql"
+
+mysql_container_name: "mysql"

@@ -1,0 +1,183 @@
+---
+# ---------------------------------------------------------
+# Create MySQL Namespace
+# ---------------------------------------------------------
+
+- name: Create MySQL namespace
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/namespace.yaml.j2"
+
+
+# ---------------------------------------------------------
+# Create MySQL Secret
+# ---------------------------------------------------------
+
+- name: Create MySQL secret
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/mysql-secret.yaml.j2"
+
+# ---------------------------------------------------------
+# Generate Helm Values
+# ---------------------------------------------------------
+
+- name: Generate MySQL values file
+  ansible.builtin.template:
+    src: values.yaml.j2
+    dest: "/tmp/mysql-values.yaml"
+    mode: "0600"
+
+
+# ---------------------------------------------------------
+# Add MySQL Helm Repository
+# ---------------------------------------------------------
+
+- name: Add MySQL Helm repository
+  kubernetes.core.helm_repository:
+    name: groundhog2k
+    repo_url: "https://groundhog2k.github.io/helm-charts/"
+
+# ---------------------------------------------------------
+# Install MySQL
+# ---------------------------------------------------------
+
+- name: Install MySQL
+  kubernetes.core.helm:
+    kubeconfig: "{{ kubeconfig_path }}"
+    name: "{{ mysql_release }}"
+    chart_ref: groundhog2k/mysql
+    release_namespace: "{{ mysql_namespace }}"
+    create_namespace: true
+    values_files:
+      - "/tmp/mysql-values.yaml"
+    state: present
+    wait: true
+    wait_timeout: "{{ mysql_wait_timeout }}"
+
+
+# ---------------------------------------------------------
+# Wait for MySQL Pod
+# ---------------------------------------------------------
+
+- name: Wait for MySQL Pod to be Ready
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ kubeconfig_path }}"
+    api_version: v1
+    kind: Pod
+    namespace: "{{ mysql_namespace }}"
+    label_selectors:
+      - "app.kubernetes.io/instance={{ mysql_release }}"
+      - "app.kubernetes.io/name={{ mysql_image_repository }}"
+  register: mysql_pods
+  until:
+    - mysql_pods.resources | length > 0
+    - mysql_pods.resources[0].status.containerStatuses is defined
+    - mysql_pods.resources[0].status.containerStatuses | length > 0
+    - mysql_pods.resources[0].status.containerStatuses[0].ready | default(false)
+  retries: "{{ mysql_pod_ready_retries }}"
+  delay: "{{ mysql_pod_ready_delay }}"
+
+
+# ---------------------------------------------------------
+# Get MySQL Pod Name
+# ---------------------------------------------------------
+
+- name: Set MySQL Pod name
+  ansible.builtin.set_fact:
+    mysql_pod_name: "{{ mysql_pods.resources[0].metadata.name }}"
+
+
+# ---------------------------------------------------------
+# Display MySQL Pod Status
+# ---------------------------------------------------------
+
+- name: Display MySQL Pod status
+  ansible.builtin.debug:
+    msg: >-
+      {{ mysql_pod_name }}
+      {{
+        mysql_pods.resources[0].status.containerStatuses
+        | selectattr('ready', 'equalto', true)
+        | list
+        | length
+      }}/{{ mysql_pods.resources[0].status.containerStatuses | length }}
+      {{ mysql_pods.resources[0].status.phase }}
+
+
+# ---------------------------------------------------------
+# Copy Sample SQL into MySQL Pod
+# ---------------------------------------------------------
+
+- name: Copy sample SQL into MySQL Pod
+  kubernetes.core.k8s_cp:
+    kubeconfig: "{{ kubeconfig_path }}"
+    namespace: "{{ mysql_namespace }}"
+    pod: "{{ mysql_pod_name }}"
+    local_path: "{{ role_path }}/files/{{ mysql_sql_file }}"
+    remote_path: "{{ mysql_sql_remote_path }}"
+    state: to_pod
+
+
+# ---------------------------------------------------------
+# Import Sample Data
+# ---------------------------------------------------------
+
+- name: Import sample data
+  kubernetes.core.k8s_exec:
+    kubeconfig: "{{ kubeconfig_path }}"
+    namespace: "{{ mysql_namespace }}"
+    pod: "{{ mysql_pod_name }}"
+    command: >-
+      mysql
+      -u root
+      -p{{ mysql_root_password }}
+      {{ mysql_database }}
+      -e "source {{ mysql_sql_remote_path }}"
+  register: mysql_import
+
+
+# ---------------------------------------------------------
+# Verify MySQL Tables
+# ---------------------------------------------------------
+
+- name: Verify MySQL tables
+  kubernetes.core.k8s_exec:
+    kubeconfig: "{{ kubeconfig_path }}"
+    namespace: "{{ mysql_namespace }}"
+    pod: "{{ mysql_pod_name }}"
+    command: >-
+      mysql
+      -u root
+      -p{{ mysql_root_password }}
+      {{ mysql_database }}
+      -e "SHOW TABLES;"
+  register: mysql_tables
+
+
+# ---------------------------------------------------------
+# Display MySQL Tables
+# ---------------------------------------------------------
+
+- name: Display MySQL tables
+  ansible.builtin.debug:
+    msg: |
+      MYSQL DATABASE
+      ---------------------------------------------
+      DATABASE: {{ mysql_database }}
+      TABLES:
+      {{ mysql_tables.stdout }}
+
+
+# ---------------------------------------------------------
+# Validate Employees Table
+# ---------------------------------------------------------
+
+- name: Verify employees table exists
+  ansible.builtin.assert:
+    that:
+      - "'employees' in mysql_tables.stdout"
+    success_msg: "MySQL database '{{ mysql_database }}' contains the employees table."
+    fail_msg: "MySQL database '{{ mysql_database }}' does not contain the employees table."

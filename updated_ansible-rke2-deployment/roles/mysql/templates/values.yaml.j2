@@ -1,0 +1,27 @@
+---
+image:
+  registry: docker.io
+  repository: "{{ mysql_image_repository }}"
+  tag: "{{ mysql_image_tag }}"
+
+service:
+  type: "{{ mysql_service_type }}"
+  port: {{ mysql_service_port }}
+
+settings:
+  existingSecret: "{{ mysql_release }}-secret"
+
+rootPassword:
+  secretKey: MYSQL_ROOT_PASSWORD
+
+userDatabase:
+  existingSecret: "{{ mysql_release }}-secret"
+  name:
+    secretKey: MYSQL_DATABASE
+  user:
+    secretKey: MYSQL_USER
+  password:
+    secretKey: MYSQL_PASSWORD
+
+useDeployment: false
+

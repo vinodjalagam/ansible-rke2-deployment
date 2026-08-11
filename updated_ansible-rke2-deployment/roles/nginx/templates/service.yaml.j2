@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: "{{ nginx_service_name }}"
+  namespace: "{{ nginx_namespace }}"
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: "{{ nginx_app_name }}"
+
+  ports:
+    - port: {{ nginx_service_port }}
+      targetPort: {{ nginx_service_target_port }}

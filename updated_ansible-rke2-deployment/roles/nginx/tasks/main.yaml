@@ -1,0 +1,94 @@
+---
+- name: Create NGINX namespace
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/namespace.yaml.j2"
+
+- name: Deploy NGINX application
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/deployment.yaml.j2"
+    wait: true
+    wait_timeout: 180
+
+- name: Create NGINX Service
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/service.yaml.j2"
+
+- name: Create NGINX Ingress
+  kubernetes.core.k8s:
+    kubeconfig: "{{ kubeconfig_path }}"
+    state: present
+    template: "{{ role_path }}/templates/ingress.yaml.j2"
+
+- name: Get NGINX Pods
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ kubeconfig_path }}"
+    kind: Pod
+    namespace: "{{ nginx_namespace }}"
+    label_selectors:
+      - "app={{ nginx_app_name }}"
+  register: nginx_pods
+
+# - name: Display pods
+#   ansible.builtin.debug:
+#     var: nginx_pods.resources
+
+- name: Display NGINX Pod status
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.metadata.name }}
+      {{ item.status.containerStatuses | selectattr('ready', 'equalto', true) | list | length }}/{{ item.status.containerStatuses | length }}
+      {{ item.status.phase }}
+  loop: "{{ nginx_pods.resources }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+
+- name: Get NGINX Service
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ kubeconfig_path }}"
+    kind: Service
+    namespace: "{{ nginx_namespace }}"
+  register: nginx_service
+
+# - name: Display NGINX Service
+#   ansible.builtin.debug:
+#     msg: "{{ nginx_services.resources | map(attribute='metadata.name') | list }}"
+
+- name: Display NGINX Service
+  ansible.builtin.debug:
+    msg: >-
+      {{ nginx_service.resources[0].metadata.name }}
+      {{ nginx_service.resources[0].spec.type }}
+      {{ nginx_service.resources[0].spec.clusterIP }}
+      {{ nginx_service.resources[0].spec.ports[0].port }}/{{ nginx_service.resources[0].spec.ports[0].targetPort }}
+
+
+- name: Get NGINX Ingress
+  kubernetes.core.k8s_info:
+    kubeconfig: "{{ kubeconfig_path }}"
+    kind: Ingress
+    namespace: "{{ nginx_namespace }}"
+  register: nginx_ingress
+
+# - name: Display NGINX Ingress
+#   ansible.builtin.debug:
+#     msg: "{{ nginx_ingress.resources | map(attribute='metadata.name') | list }}"
+
+- name: Display NGINX Ingress
+  ansible.builtin.debug:
+    msg: >-
+      {{ nginx_ingress.resources[0].metadata.name }}
+      {{ nginx_ingress.resources[0].spec.ingressClassName }}
+      {{ nginx_ingress.resources[0].spec.rules[0].host }}
+
+- name: Add NGINX hostname to hosts file
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ ansible_host }} {{ nginx_hostname }}"
+    state: present

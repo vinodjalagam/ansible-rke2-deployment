@@ -1,0 +1,108 @@
+---
+
+grafana:
+  adminUser: "{{ grafana_admin_user }}"
+  adminPassword: "{{ grafana_admin_password }}"
+
+  persistence:
+    enabled: true
+    accessModes:
+      - "{{ monitoring_storage_access_mode }}"
+    size: "{{ grafana_storage_size }}"
+    selector:
+      matchLabels:
+        app: "{{ grafana_app_label }}"
+
+  service:
+    type: ClusterIP
+    port: {{ grafana_service_port }}
+    targetPort: {{ grafana_target_port }}
+
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - "{{ grafana_hostname }}"
+    path: /
+    pathType: Prefix
+
+
+# These RKE2 control-plane metrics endpoints
+# are bound to localhost and cannot be scraped
+# through the node IP by Prometheus.
+
+kubeControllerManager:
+  enabled: false
+
+kubeScheduler:
+  enabled: false
+
+kubeEtcd:
+  enabled: false
+
+
+kube-state-metrics: {}
+
+
+prometheus:
+  prometheusSpec:
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          selector:
+            matchLabels:
+              app: "{{ prometheus_app_label }}"
+          accessModes:
+            - "{{ monitoring_storage_access_mode }}"
+          resources:
+            requests:
+              storage: "{{ prometheus_storage_size }}"
+
+    # No nodeSelector - allow Kubernetes scheduler
+    # to place Prometheus on any suitable node.
+
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - "{{ prometheus_hostname }}"
+    path: /
+    pathType: Prefix
+
+
+alertmanager:
+  alertmanagerSpec:
+    storage:
+      volumeClaimTemplate:
+        spec:
+          selector:
+            matchLabels:
+              app: "{{ alertmanager_app_label }}"
+          accessModes:
+            - "{{ monitoring_storage_access_mode }}"
+          resources:
+            requests:
+              storage: "{{ alertmanager_storage_size }}"
+
+  config:
+    global:
+      resolve_timeout: 5m
+
+    route:
+      receiver: default
+      group_by:
+        - alertname
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 1m
+
+      routes:
+        - matchers:
+            - alertname="Watchdog"
+          receiver: default
+
+    receivers:
+      - name: default
+
+    templates:
+      - /etc/alertmanager/config/*.tmpl
